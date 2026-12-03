@@ -17,12 +17,12 @@ tasks.register("fetchSDL") {
 preBuild.dependsOn "fetchSDL"
 
 android {
-    namespace "com.rapsxd.underground2"
+    namespace "com.racas.undergound2"
     compileSdk 34
     ndkVersion "28.2.13676358"
 
     defaultConfig {
-        applicationId "com.rapsxd.underground2"
+        applicationId "com.racas.undergound2"
         minSdk 29
         targetSdk 34
         // -PversionCode=<n> -PversionName=<name>: the release workflow sets them from the tag
