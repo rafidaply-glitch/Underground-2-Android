@@ -39,16 +39,13 @@ import org.libsdl.app.SDLControllerManager;
 // (/storage/emulated/0/Underground2) or at the top of an SD card. Reading it needs all files access, a special access Android grants on a settings page
 // of its own, never among the app's ordinary permissions. This asks for it and says where the game goes, each time
 // the app comes back without them; the game itself waits and starts as soon as it finds the files.
-// At launch it also asks GitHub for a newer release (UpdateChecker) and tells of it once nothing else is asked.
 public class Underground2Activity extends SDLActivity {
     static final String SHARED = "Underground2";
 
     private AlertDialog dialog;  // the one up, at most one at a time
     private volatile boolean resumed;  // read from the game thread too (vibrate)
-    private UpdateChecker.Release update;  // a newer release not shown yet
     private final GameImporter importer = new GameImporter(this);
     private boolean importing;  // the file picker or the copy is up: nothing else is asked meanwhile
-    private boolean checking;   // a check asked from the menu is under way
     private int vibration;      // the game's rumble on the phone, 0 to 255 (native/input.cpp), kept for onResume
     private static final long VIBRATION_MS = 30000;  // the motors run until set again: long, cancelled at 0
 
@@ -71,12 +68,6 @@ public class Underground2Activity extends SDLActivity {
             if (v != null) v.setOnCapturedPointerListener(Underground2Activity::onCapturedPointer);
         File own = getExternalFilesDir(null);
         if (own != null) new File(own, "assets").mkdirs();
-        // every launch: a newer release is shown once nothing else is asked
-        UpdateChecker.check(this, false, (r, failed) -> {
-            if (r == null) return;
-            update = r;
-            tellOfUpdate();
-        });
     }
 
     // A controller some phones' game services pass on as a virtual device (MIUI's took a DualShock 4 on a Redmi Note
@@ -176,99 +167,24 @@ public class Underground2Activity extends SDLActivity {
         v.vibrate(VibrationEffect.createOneShot(VIBRATION_MS, amplitude), game);
     }
 
-    // CHECK FOR UPDATES in the options menu, from the game's thread: the answer always shows, up to date or offline
+    // Compatibility entry point: upstream update checks are disabled.
     public void checkForUpdates() {
-        runOnUiThread(() -> {
-            if (checking) return;
-            checking = true;
-            Toast.makeText(this, R.string.checking_updates, Toast.LENGTH_SHORT).show();
-            UpdateChecker.check(this, true, (r, failed) -> {
-                checking = false;
-                if (r != null) {
-                    update = r;
-                    tellOfUpdate();
-                    return;
-                }
-                if (isFinishing() || (dialog != null && dialog.isShowing())) return;
-                String msg = failed ? getString(R.string.update_unreachable)
-                                    : getString(R.string.latest_version, UpdateChecker.installedVersion(this));
-                dialog = new AlertDialog.Builder(this)
-                        .setTitle(failed ? R.string.update_check_failed : R.string.no_update)
-                        .setMessage(msg)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show();
-            });
-        });
     }
 
-    // SHOW CREDITS from the options menu, from the game's thread
+    // Credits for this independent build.
     public void showCredits() {
         runOnUiThread(() -> {
             if (isFinishing() || (dialog != null && dialog.isShowing())) return;
-            
-            // Create a custom view with social links
-            android.view.LayoutInflater inflater = android.view.LayoutInflater.from(this);
-            android.view.View view = inflater.inflate(android.R.layout.list_content, null);
-            
-            // Create a simple LinearLayout if layout doesn't exist
-            android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
-            layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-            layout.setPadding(16, 16, 16, 16);
-            
-            // Credit text
-            android.widget.TextView creditText = new android.widget.TextView(this);
-            creditText.setText(getString(R.string.port_credit));
-            creditText.setTextSize(18);
-            creditText.setGravity(android.view.Gravity.CENTER);
-            android.widget.LinearLayout.LayoutParams creditParams = new android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            creditParams.setMargins(0, 0, 0, 24);
-            layout.addView(creditText, creditParams);
-            
-            // Donate button
-            android.widget.Button donateBtn = new android.widget.Button(this);
-            donateBtn.setText(R.string.donate);
-            android.widget.LinearLayout.LayoutParams btnParams = new android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            btnParams.setMargins(0, 0, 0, 8);
-            donateBtn.setOnClickListener(v -> open(getString(R.string.donate_url)));
-            layout.addView(donateBtn, btnParams);
-            
-            // GitHub button
-            android.widget.Button githubBtn = new android.widget.Button(this);
-            githubBtn.setText(R.string.github);
-            android.widget.LinearLayout.LayoutParams gitParams = new android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            gitParams.setMargins(0, 0, 0, 8);
-            githubBtn.setOnClickListener(v -> open(getString(R.string.github_url)));
-            layout.addView(githubBtn, gitParams);
-            
-            // YouTube button
-            android.widget.Button youtubeBtn = new android.widget.Button(this);
-            youtubeBtn.setText(R.string.youtube);
-            android.widget.LinearLayout.LayoutParams ytParams = new android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            youtubeBtn.setOnClickListener(v -> open(getString(R.string.youtube_url)));
-            layout.addView(youtubeBtn, ytParams);
-            
             dialog = new AlertDialog.Builder(this)
                     .setTitle(R.string.credits)
-                    .setView(layout)
+                    .setMessage("RAPS XD")
                     .setPositiveButton(R.string.close, null)
                     .show();
         });
     }
 
-    // OPEN DONATION LINK from the options menu, from the game's thread
+    // Donation links are disabled in this independent build.
     public void openDonation() {
-        runOnUiThread(() -> {
-            if (isFinishing()) return;
-            open(getString(R.string.donate_url));
-        });
     }
 
     // the performance overlay's fallback temperature, in tenths of a degree, -1 unknown: an app may not read the
@@ -285,7 +201,6 @@ public class Underground2Activity extends SDLActivity {
         applyVibration();
         askForGame();
         saveCrashLogs();
-        tellOfUpdate();
     }
 
     // the last crashes' tombstones into the Underground2 folder's logs, as native/main.cpp's LogDir picks it; once the
@@ -396,31 +311,6 @@ public class Underground2Activity extends SDLActivity {
         return out;
     }
 
-    // the newer release, once the app is in front with no other dialog up; shown once a run
-    private void tellOfUpdate() {
-        if (update == null || importing || !resumed || isFinishing() || (dialog != null && dialog.isShowing())) return;
-        UpdateChecker.Release r = update;
-        update = null;
-        String installed = "";
-        try {
-            installed = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (Exception e) {
-            // only for the message
-        }
-        StringBuilder msg = new StringBuilder(getString(R.string.update_is_available, r.name));
-        if (!installed.isEmpty()) msg.append(' ').append(getString(R.string.update_installed, installed));
-        msg.append('.');
-        if (!r.changes.isEmpty()) msg.append("\n\n").append(getString(R.string.update_whats_new)).append('\n').append(r.changes);
-        msg.append("\n\n").append(getString(R.string.update_install_over));
-        dialog = new AlertDialog.Builder(this)
-                .setTitle(R.string.update_available)
-                .setMessage(msg)
-                .setPositiveButton(R.string.download, (d, w) -> open(r.apk != null ? r.apk : r.page))
-                .setNeutralButton(R.string.skip_version, (d, w) -> UpdateChecker.skip(this, r.tag))
-                .setNegativeButton(R.string.later, null)
-                .show();
-    }
-
     private void open(String url) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
@@ -447,7 +337,6 @@ public class Underground2Activity extends SDLActivity {
                 .setCancelable(false)
                 .setPositiveButton(R.string.allow_access, (d, w) -> openAccessSettings())
                 .setNeutralButton(R.string.import_game, (d, w) -> startImport())
-                .setOnDismissListener(d -> tellOfUpdate())
                 .show();
     }
 
@@ -457,7 +346,6 @@ public class Underground2Activity extends SDLActivity {
                 .setMessage(getString(R.string.game_files_text, "/storage/emulated/0/" + SHARED))
                 .setPositiveButton(android.R.string.ok, null)
                 .setNeutralButton(R.string.import_game, (d, w) -> startImport())
-                .setOnDismissListener(d -> tellOfUpdate())
                 .show();
     }
 
@@ -484,8 +372,7 @@ public class Underground2Activity extends SDLActivity {
         importer.copy(uri, dir, ok -> {
             importing = false;
             if (!ok) askForGame();
-            tellOfUpdate();
-        });
+            });
     }
 
     // the app's own page of the access, or the list of every app's where a phone has no such page. Android 10 asks
